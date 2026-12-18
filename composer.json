@@ -1,0 +1,67 @@
+{
+    "name": "sineld/laravel-eager-join",
+    "description": "Turns Eloquent eager loading (with) into a single SQL query, picking the right join for each relation.",
+    "keywords": [
+        "laravel",
+        "eloquent",
+        "eager loading",
+        "join",
+        "n-plus-one"
+    ],
+    "license": "MIT",
+    "homepage": "https://github.com/sineld/laravel-eager-join",
+    "authors": [
+        {
+            "name": "Sinan Eldem",
+            "homepage": "https://sinaneldem.tr"
+        }
+    ],
+    "support": {
+        "issues": "https://github.com/sineld/laravel-eager-join/issues",
+        "source": "https://github.com/sineld/laravel-eager-join"
+    },
+    "require": {
+        "php": "^8.3",
+        "illuminate/database": "^12.0|^13.0",
+        "illuminate/support": "^12.0|^13.0"
+    },
+    "require-dev": {
+        "laravel/pint": "^1.18",
+        "orchestra/testbench": "^10.0|^11.0",
+        "pestphp/pest": "^3.8|^4.0|^5.0"
+    },
+    "autoload": {
+        "psr-4": {
+            "Sineld\\EagerJoin\\": "src/"
+        }
+    },
+    "autoload-dev": {
+        "psr-4": {
+            "Sineld\\EagerJoin\\Tests\\": "tests/"
+        }
+    },
+    "scripts": {
+        "test": "pest",
+        "test:coverage": "pest --coverage --min=100",
+        "test:all": "EAGER_JOIN_TEST_CONNECTIONS=sqlite,mysql,pgsql pest --coverage --min=100",
+        "format": "pint",
+        "bench": "@php -d opcache.enable_cli=1 bin/benchmark.php",
+        "docs": "@php bin/generate-docs.php",
+        "docs:check": "@php bin/generate-docs.php --check"
+    },
+    "extra": {
+        "laravel": {
+            "providers": [
+                "Sineld\\EagerJoin\\EagerJoinServiceProvider"
+            ]
+        }
+    },
+    "config": {
+        "sort-packages": true,
+        "allow-plugins": {
+            "pestphp/pest-plugin": true
+        }
+    },
+    "minimum-stability": "stable",
+    "prefer-stable": true
+}
