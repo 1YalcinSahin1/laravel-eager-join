@@ -16,11 +16,27 @@ it('keeps the schema in the configured cache store and drops it after migrations
     SchemaCache::flush();
 
     expect(SchemaCache::columns(DB::connection(), 'profiles'))->toBe(['id', 'bio', 'avatar', 'student_id', 'created_at', 'updated_at'])
-        ->and(Cache::store('array')->has('eager-join:1:sqlite.profiles'))->toBeTrue();
+        ->and(Cache::store('array')->has('eager-join:1:sqlite.'.DB::connection()->getDatabaseName().'.profiles'))->toBeTrue();
 
     event(new MigrationsEnded('up'));
 
     expect(Cache::store('array')->get('eager-join:version'))->toBe(2);
+});
+
+it('forgets the schema it read when a queue job or an Octane request starts', function () {
+    SchemaCache::columns(DB::connection(), 'profiles');
+    DB::statement('alter table profiles add column nickname varchar(255)');
+
+    try {
+        expect(SchemaCache::columns(DB::connection(), 'profiles'))->not->toContain('nickname');
+
+        event('Illuminate\\Queue\\Events\\JobProcessing');
+
+        expect(SchemaCache::columns(DB::connection(), 'profiles'))->toContain('nickname');
+    } finally {
+        DB::statement('alter table profiles drop column nickname');
+        SchemaCache::forgetLocal();
+    }
 });
 
 it('warms and clears the schema cache', function () {

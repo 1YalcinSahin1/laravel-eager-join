@@ -52,7 +52,8 @@ final class SchemaCache
      */
     public static function table(Connection $connection, string $table): array
     {
-        $key = $connection->getName().'.'.$table;
+        // The database name is part of the key: a connection may be pointed at another database (multi-tenancy).
+        $key = $connection->getName().'.'.$connection->getDatabaseName().'.'.$table;
 
         return self::$tables[$key] ??= self::remember($key, function () use ($connection, $table) {
             $schema = $connection->getSchemaBuilder();
@@ -70,11 +71,20 @@ final class SchemaCache
 
     public static function flush(): void
     {
-        self::$tables = [];
+        self::forgetLocal();
 
         if ($store = config('eager-join.schema_cache.store')) {
             Cache::store($store)->increment('eager-join:version');
         }
+    }
+
+    /**
+     * Forget what this process read, so a long running process (queue worker, Octane) sees schema changes
+     * made by another process. The configured cache store, if any, is kept.
+     */
+    public static function forgetLocal(): void
+    {
+        self::$tables = [];
     }
 
     private static function remember(string $key, Closure $callback): array

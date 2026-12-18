@@ -36,6 +36,11 @@ trait JoinsEagerLoads
     protected array $joinedEagerLoads = [];
 
     /**
+     * @var array<string, Closure|null> relations withWhereHas() would inner join => the eager load it registered
+     */
+    protected array $whereHasJoins = [];
+
+    /**
      * Turn the eager loads into joins, optionally with a join type per relation path
      * (false loads that relation with a separate query).
      *
@@ -69,12 +74,55 @@ trait JoinsEagerLoads
             default => false,
         };
 
+        $result = parent::withWhereHas($relation, $callback, $operator, $count);
+
         // Only the first relation of a nested path: with('a.b' => ...) loads every [a], with or without a [b].
+        // The eager load it registered is kept, so a later with() that changes it can be told apart.
         if ($requiresMatch) {
-            $this->joinTypes[Str::before(Str::before($relation, ':'), '.')] ??= 'inner';
+            $name = Str::before(Str::before($relation, ':'), '.');
+            $this->whereHasJoins[$name] = $this->eagerLoad[$name] ?? null;
         }
 
-        return parent::withWhereHas($relation, $callback, $operator, $count);
+        return $result;
+    }
+
+    /**
+     * The inner joins withWhereHas() asked for that are still safe: the query must not have an "or" condition
+     * (a parent it matches may have no related row) and the eager load must still be the one withWhereHas()
+     * registered (a later with() could load fewer related rows than the whereHas() requires).
+     *
+     * @return array<string, string>
+     */
+    protected function whereHasJoinTypes(): array
+    {
+        if ($this->whereHasJoins === [] || self::hasOrCondition($this->query->wheres)) {
+            return [];
+        }
+
+        $types = [];
+
+        foreach ($this->whereHasJoins as $name => $constraints) {
+            if ($constraints !== null && ($this->eagerLoad[$name] ?? null) === $constraints) {
+                $types[$name] = 'inner';
+            }
+        }
+
+        return $types;
+    }
+
+    /**
+     * @param  array<int, array<string, mixed>>  $wheres
+     */
+    private static function hasOrCondition(array $wheres): bool
+    {
+        foreach ($wheres as $where) {
+            if (str_starts_with(strtolower((string) ($where['boolean'] ?? 'and')), 'or')
+                || (($where['type'] ?? null) === 'Nested' && self::hasOrCondition($where['query']->wheres))) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /**
@@ -169,6 +217,7 @@ trait JoinsEagerLoads
 
         return new JoinPlanner($this, Arr::wrap($columns), [
             ...is_array($modelTypes) ? self::joinTypes($modelTypes) : [],
+            ...$this->whereHasJoinTypes(),
             ...$this->joinTypes,
         ]);
     }

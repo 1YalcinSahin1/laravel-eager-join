@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+- `withWhereHas()` no longer inner joins when the query has an `or` condition or a later `with()` changes the
+  relation's eager load: parents without a matching related row were left out.
+- Models whose table has no column for their key (default `id`), or that have no primary key (`$primaryKey = null`),
+  no longer fail with an SQL error or a `TypeError`.
+- The schema cache key includes the database name, and the column lists a process read are forgotten when a queue job
+  or an Octane request starts, so long running processes see schema changes.
+- The README and config describe how inferred inner joins treat orphaned rows.
+
 ## 1.0.0 - 2026-12-18
 
 First release.
