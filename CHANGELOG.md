@@ -6,8 +6,10 @@
   relation's eager load: parents without a matching related row were left out.
 - Models whose table has no column for their key (default `id`), or that have no primary key (`$primaryKey = null`),
   no longer fail with an SQL error or a `TypeError`.
-- The schema cache key includes the database name, and the column lists a process read are forgotten when a queue job
-  or an Octane request starts, so long running processes see schema changes.
+- The schema cache key includes the database name, so a connection pointed at another database (multi-tenancy) does
+  not reuse another database's column lists.
+- With `schema_cache.store` set, queue and Octane workers read the schema again when another process (a deploy running
+  `migrate`) has flushed the store: one cache read per job or request. Without a store, nothing changes.
 - The README and config describe how inferred inner joins treat orphaned rows.
 
 ## 1.0.0 - 2026-12-18

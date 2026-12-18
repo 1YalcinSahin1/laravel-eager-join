@@ -2,6 +2,8 @@
 
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Events\MigrationsEnded;
+use Illuminate\Queue\Events\JobProcessing;
+use Illuminate\Queue\Jobs\SyncJob;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Sineld\EagerJoin\EagerJoinServiceProvider;
@@ -23,20 +25,39 @@ it('keeps the schema in the configured cache store and drops it after migrations
     expect(Cache::store('array')->get('eager-join:version'))->toBe(2);
 });
 
-it('forgets the schema it read when a queue job or an Octane request starts', function () {
+it('reads the schema again in a running worker after another process flushed the cache store', function () {
+    config(['eager-join.schema_cache.store' => 'array']);
+    SchemaCache::flush();
     SchemaCache::columns(DB::connection(), 'profiles');
     DB::statement('alter table profiles add column nickname varchar(255)');
 
     try {
+        $job = fn () => event(new JobProcessing('sync', new SyncJob(app(), '{}', 'sync', 'default')));
+
+        $job();
         expect(SchemaCache::columns(DB::connection(), 'profiles'))->not->toContain('nickname');
 
-        event('Illuminate\\Queue\\Events\\JobProcessing');
+        // What a migrate run by a deploy, in another process, leaves in the shared store.
+        Cache::store('array')->increment('eager-join:version');
+        $job();
 
         expect(SchemaCache::columns(DB::connection(), 'profiles'))->toContain('nickname');
     } finally {
         DB::statement('alter table profiles drop column nickname');
-        SchemaCache::forgetLocal();
+        SchemaCache::flush();
     }
+});
+
+it('reads no schema per job without a cache store', function () {
+    config(['eager-join.schema_cache.store' => null]);
+    SchemaCache::forgetLocal();
+    SchemaCache::columns(DB::connection(), 'profiles');
+
+    DB::enableQueryLog();
+    event(new JobProcessing('sync', new SyncJob(app(), '{}', 'sync', 'default')));
+    SchemaCache::columns(DB::connection(), 'profiles');
+
+    expect(DB::getQueryLog())->toBe([]);
 });
 
 it('warms and clears the schema cache', function () {

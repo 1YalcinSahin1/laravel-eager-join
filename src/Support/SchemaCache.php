@@ -14,6 +14,9 @@ final class SchemaCache
     /** @var array<string, array{columns: array<string, bool>, types: array<string, string>, foreign_keys: array<int, array<int, mixed>>}> */
     private static array $tables = [];
 
+    /** The configured store's version this process read its schema at, null before the first read. */
+    private static ?int $version = null;
+
     /**
      * @return array<int, string>
      */
@@ -79,12 +82,28 @@ final class SchemaCache
     }
 
     /**
-     * Forget what this process read, so a long running process (queue worker, Octane) sees schema changes
-     * made by another process. The configured cache store, if any, is kept.
+     * Forget what this process read when another process (a deploy running migrate) has flushed the configured
+     * cache store since, so a long running queue worker or Octane worker sees the new schema without a restart.
+     * One cache read; nothing without a configured store, where only a restart refreshes the schema.
+     */
+    public static function refreshIfStale(): void
+    {
+        if (self::$version === null || ! $store = config('eager-join.schema_cache.store')) {
+            return;
+        }
+
+        if ((int) Cache::store($store)->get('eager-join:version', 0) !== self::$version) {
+            self::forgetLocal();
+        }
+    }
+
+    /**
+     * Forget what this process read. The configured cache store, if any, is kept.
      */
     public static function forgetLocal(): void
     {
         self::$tables = [];
+        self::$version = null;
     }
 
     private static function remember(string $key, Closure $callback): array
@@ -94,9 +113,10 @@ final class SchemaCache
         }
 
         $cache = Cache::store($store);
+        self::$version ??= (int) $cache->get('eager-join:version', 0);
 
         return $cache->remember(
-            'eager-join:'.$cache->get('eager-join:version', 0).':'.$key,
+            'eager-join:'.self::$version.':'.$key,
             (int) config('eager-join.schema_cache.ttl', 86400),
             $callback,
         );
