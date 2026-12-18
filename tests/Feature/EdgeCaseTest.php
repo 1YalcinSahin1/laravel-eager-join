@@ -7,6 +7,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Schema;
 use Sineld\EagerJoin\Support\SchemaCache;
+use Sineld\EagerJoin\Tests\Fixtures\Edge\ActiveClassroom;
 use Sineld\EagerJoin\Tests\Fixtures\Edge\ArchivedStudent;
 use Sineld\EagerJoin\Tests\Fixtures\Edge\AuditEntry;
 use Sineld\EagerJoin\Tests\Fixtures\Edge\EdgeAnnouncement;
@@ -291,7 +292,16 @@ it('does not inner join withWhereHas when an or condition can match parents with
         ->and($query()->explainJoins()['joins'])->toBe(['students' => 'left']);
 })->with([
     'orWhere' => [fn () => Classroom::withWhereHas('students', fn ($query) => $query->where('name', 'like', '%5%'))->orWhere('capacity', '>', 0)],
+    'orWhere on a model with a global scope' => [fn () => ActiveClassroom::withWhereHas('students', fn ($query) => $query->where('name', 'like', '%5%'))->orWhere('capacity', '>', 0)],
+    'has count with orWhere' => [fn () => ActiveClassroom::withWhereHas('students', fn ($query) => $query->where('name', 'like', '%5%'), '>=', 2)->orWhere('capacity', '>', 0)],
+]);
+
+it('keeps the inner join of withWhereHas next to a group of or conditions', function (Closure $query) {
+    expect(sameAsStock($query))->toHaveCount(1)
+        ->and($query()->explainJoins()['joins'])->toBe(['students' => 'inner']);
+})->with([
     'orWhere in a group' => [fn () => Classroom::withWhereHas('students', fn ($query) => $query->where('name', 'like', '%5%'))->where(fn ($query) => $query->where('capacity', '>', 0)->orWhere('name', 'x'))],
+    'orWhere in a group on a model with a global scope' => [fn () => ActiveClassroom::withWhereHas('students', fn ($query) => $query->where('name', 'like', '%5%'))->where(fn ($query) => $query->where('capacity', '>', 0)->orWhere('name', 'x'))],
 ]);
 
 it('does not inner join withWhereHas when a later with() changes its eager load', function () {

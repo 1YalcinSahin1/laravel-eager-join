@@ -4,6 +4,7 @@ namespace Sineld\EagerJoin\Concerns;
 
 use Closure;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Query\Expression;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Str;
 use InvalidArgumentException;
@@ -95,7 +96,7 @@ trait JoinsEagerLoads
      */
     protected function whereHasJoinTypes(): array
     {
-        if ($this->whereHasJoins === [] || self::hasOrCondition($this->query->wheres)) {
+        if ($this->whereHasJoins === [] || ! self::hasClausesAreRequired($this->query->wheres)) {
             return [];
         }
 
@@ -111,13 +112,44 @@ trait JoinsEagerLoads
     }
 
     /**
+     * Whether every whereHas() clause must hold for a parent to be returned: no "or" next to it, at the top level or in
+     * the group that holds it. Global scopes put the conditions of a query with an "or" in such a group. A group
+     * without a whereHas() clause (where(fn ($q) => $q->where(...)->orWhere(...))) is joined with "and" and is safe.
+     *
      * @param  array<int, array<string, mixed>>  $wheres
      */
-    private static function hasOrCondition(array $wheres): bool
+    private static function hasClausesAreRequired(array $wheres): bool
     {
         foreach ($wheres as $where) {
-            if (str_starts_with(strtolower((string) ($where['boolean'] ?? 'and')), 'or')
-                || (($where['type'] ?? null) === 'Nested' && self::hasOrCondition($where['query']->wheres))) {
+            $boolean = strtolower((string) ($where['boolean'] ?? 'and'));
+
+            if (str_starts_with($boolean, 'or')) {
+                return false;
+            }
+
+            if (($where['type'] ?? null) === 'Nested' && self::hasHasClause($where['query']->wheres)
+                && (str_contains($boolean, 'not') || ! self::hasClausesAreRequired($where['query']->wheres))) {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    /**
+     * Whether the conditions may hold a whereHas() clause: an exists subquery, or a count subquery
+     * (has('relation', '>=', 2)).
+     *
+     * @param  array<int, array<string, mixed>>  $wheres
+     */
+    private static function hasHasClause(array $wheres): bool
+    {
+        foreach ($wheres as $where) {
+            $type = $where['type'] ?? null;
+
+            if (in_array($type, ['Exists', 'NotExists'], true)
+                || ($type === 'Basic' && $where['column'] instanceof Expression)
+                || ($type === 'Nested' && self::hasHasClause($where['query']->wheres))) {
                 return true;
             }
         }
